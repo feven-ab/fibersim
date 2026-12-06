@@ -90,7 +90,7 @@ markets = load_markets()["markets"]
 names = {m["name"]: f for f, m in markets.items()}
 
 st.sidebar.header("Market & model")
-market = st.sidebar.selectbox("Market", ["All 8 markets"] + sorted(names), index=1 + sorted(names).index("Olmsted, MN"))
+market = st.sidebar.selectbox("Market", ["All 8 markets"] + sorted(names), index=0)
 fips = tuple(markets) if market == "All 8 markets" else (names[market],)
 calibration = CALIBRATIONS[st.sidebar.selectbox("Calibration", list(CALIBRATIONS))]
 months = st.sidebar.radio("Horizon (months)", [36, 60], index=1, horizontal=True)
@@ -102,9 +102,10 @@ presets = scenarios(cfg)
 
 # ---------------------------------------------------------------- sidebar: scenario
 st.sidebar.header("Scenario")
-# ?preset=a2 (or a1, b, c1, c2) in the URL opens that preset, so a view can be linked
+# Opens on the 12-month promo (a2), the headline finding. ?preset=a1 / b / c1 / c2 / baseline
+# in the URL opens another preset, so a view can be linked.
 preset_ids = {key.split()[0]: key for key in PRESET_LABELS}
-start = preset_ids.get(st.query_params.get("preset", ""), "baseline")
+start = preset_ids.get(st.query_params.get("preset", "a2"), "a2 -$20 promo, 12 mo")
 preset_key = st.sidebar.selectbox("Start from", list(PRESET_LABELS), format_func=PRESET_LABELS.get,
                                   index=list(PRESET_LABELS).index(start))
 p = with_overrides(cfg, presets[preset_key])      # preset values seed the controls below
@@ -174,6 +175,17 @@ econ = {"economics": {"cost_to_serve_monthly": cts, "install_cost": install}}
 
 # ---------------------------------------------------------------- run
 st.title("FiberSim: fiber launch scenarios")
+with st.container(border=True):
+    st.markdown("""
+**Key findings** (all 8 markets, 60-month contribution margin vs a \\$65 launch)
+- **A 12-month \\$45 promo beats a permanent price cut:** +28% margin, pays back in month 25,
+  and wins at every price sensitivity tested, unless more than ~27-30% of promo customers
+  leave when it ends.
+- **A permanent -\\$10 cut buys share, not profit:** +12 pts penetration, but only breaks even
+  on margin by month 60.
+- **2 Gig at the same price:** +18% margin, if it costs no more to serve.
+- **A \\$15 cable price cut at month 6 is the biggest risk:** -6 pts penetration and -29% margin.
+""")
 st.caption(f"{market} · fiber launch in {int(cfg['simulation']['launch_year'])} · "
            f"{n_runs} Monte Carlo runs · baseline = ${cfg['fiber']['price']:.0f}, "
            f"{cfg['fiber']['speed_mbps']:,} Mbps, no promo, no competitor response")
@@ -270,7 +282,7 @@ with st.expander("What's assumed"):
 - **Contribution margin** = revenue - cost to serve x subscribers - install cost x gross adds.
   It excludes the network build and value after month {months}.
 - **Promo end:** subscribers re-shop with the chosen probability. About 1 in 5 re-shoppers
-  leave, because $65 fiber still undercuts $75 cable. This may understate real roll-off churn.
+  leave, because \\$65 fiber still undercuts \\$75 cable. This may understate real roll-off churn.
 - **Faster tiers** are assumed to cost the same to serve and install as 1 Gig.
 - **Stearns, MN** fiber is mostly rural telcos and co-ops with little cable overlap, so it isn't
   an overbuilder market.

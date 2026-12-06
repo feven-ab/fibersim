@@ -51,5 +51,5 @@ cost). Public data and published benchmarks only.
 - **Rural co-op markets behave differently.** Where fiber mostly replaces DSL and cable is thin
   (e.g. Stearns County, MN), take rates run well above the overbuilder benchmark.
 
-*Method and caveats: README and `docs/data_notes.md`. Results are model estimates calibrated to
+*Explore the scenarios: [feven-fibersim.streamlit.app](https://feven-fibersim.streamlit.app). Method and caveats: README and `docs/data_notes.md`. Results are model estimates calibrated to
 published industry benchmarks, not observed local take rates.*

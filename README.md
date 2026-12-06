@@ -1,149 +1,210 @@
-# FiberSim
+# FiberSim: simulating a fiber broadband launch
 
-**An agent-based simulator of a fiber broadband launch.** Households choose between a fiber
-entrant, cable, 5G fixed wireless and DSL/other; competitors respond with price cuts. Calibrated
-to public FCC and Census data, with a Streamlit scenario tool.
+**Live app: [feven-fibersim.streamlit.app](https://feven-fibersim.streamlit.app)**
 
-![FiberSim app: a 12-month $45 promo in Rochester, MN, paying back against baseline in month 26](docs/img/app_promo.png)
+An agent-based simulator of a fiber internet launch. About 468,000 real households choose between
+a new fiber provider, cable, 5G home internet and DSL, while competitors respond with price cuts.
+It is built on public FCC and Census data and calibrated to published industry benchmarks.
 
-*The app comparing a 12-month $45 launch promo with the $65 baseline in Olmsted County, MN
-(Rochester). Left: penetration with P10–P90 bands. Right: cumulative margin gap; the promo pays
-back in month 26.*
+[![FiberSim app: all 8 markets, a 12-month $45 launch promo vs the $65 baseline, paying back in month 25](docs/img/app_promo.png)](https://feven-fibersim.streamlit.app)
 
-> Built only on public data (FCC Form 477, Census ACS) and published benchmarks.
-> No T-Mobile internal data is used, and this is not affiliated with T-Mobile.
+*The app's opening view: a 12-month $45 launch promo against a $65 launch across 8 markets. The
+promo costs margin up front (installs plus discount), then overtakes the baseline in month 25.*
 
-## Headline findings
+> Public data and published benchmarks only. No T-Mobile internal data; not affiliated with T-Mobile.
 
-Across 8 Midwest markets with a 2026 launch, compared on **60-month contribution margin** (revenue
-minus serving and install costs):
+## Why I built this
 
-1. **A launch promo beats a permanent price cut.** $45 for 12 months, then $65, earns **28% more
-   margin** than launching at $65, and pays back in month 25. It wins at every price sensitivity
-   tested (+15% to +44%). The promo stops paying only if more than **27–30%** of promo customers
-   leave when it ends (17–19% in the least price-sensitive case).
-2. **A permanent $10 cut buys share, not profit.** It adds 12 points of penetration but only
-   breaks even on margin by month 60. Whether it wins depends entirely on how price-sensitive
-   customers are (−18% to +24%), which isn't known well enough to bet on.
-3. **2 Gig at the same price is a reliable margin win (+13% to +25%)** if it costs no more to
-   serve. Charging $10 more for 2 Gig is not: it loses a quarter of subscribers and only wins if
-   customers are price-insensitive.
+I'm applying for a Fiber BI internship where the team builds an agent-based simulation of a fiber
+broadband market: households choosing between fiber, cable and fixed wireless, with competitors
+reacting. I wanted to show I can build a small but credible version of that end to end. That
+meant real public data prepared in SQL, a choice model, calibration and validation, and a tool a
+business user can actually explore. It also had to be honest about what the data can and can't
+support.
+
+## Key findings
+
+Compared on **5-year (60-month) contribution margin** (revenue minus serving and install costs)
+across all 8 markets:
+
+1. **A launch promo beats a permanent price cut.**
+   - Pricing at $45 for 12 months, then $65, earns **28% more margin** ($97M vs $76M) and pays
+     back in **month 25**.
+   - It wins at every price sensitivity tested (**+15% to +44%**).
+   - It stops paying only if more than **27–30%** of promo customers leave when the promo ends.
+2. **A permanent $10 price cut buys market share, not profit.**
+   - Penetration rises **12 points** (45% vs 31% at 5 years), but margin only **breaks even by
+     month 60**.
+   - The result swings from **−18% to +24%** depending on how price-sensitive customers are.
+3. **Offering 2 Gig at the 1 Gig price is a reliable win:** **+18% margin** (+13% to +25%), if it
+   costs no more to serve. Charging $10 extra for 2 Gig loses **a quarter of subscribers** and only
+   pays off if customers aren't price-sensitive.
 4. **A cable price response is the biggest risk.** A $15 cable cut six months after launch takes
-   6 points off penetration and **23–37% off margin**, more than any offer change adds.
+   **6 points off penetration and 29% off margin** (23–37% across sensitivities). That is more
+   than any of the offer changes above adds.
 
-The one-page memo for leadership is [`docs/findings.md`](docs/findings.md).
+The one-page leadership memo is [`docs/findings.md`](docs/findings.md).
 
-## Try it
+## What I accomplished
 
-```bash
-pip install -r requirements.txt
-streamlit run app/streamlit_app.py
-```
+- **Data pipeline:** processed **903,000** FCC Form 477 records (125 MB of state files, 4 filings
+  from 2016–2021, 177 providers, 46,669 census blocks) with **DuckDB + SQL**. Joined them to
+  Census household and income data for **276 tracts** and **467,874 households** in 8 counties
+  across MN, IN and IA.
+- **Data quality:** found and fixed a silent **29% join loss** caused by the FCC's switch to 2020
+  census blocks, and added a data-quality table that checks the block match on every build.
+- **Simulator:** built households as agents (1 agent = 10 households) with income, available
+  options, provider, tenure and contracts. Choices use a **multinomial logit** with price, speed,
+  word of mouth and switching costs. Cable and 5G FWA price responses are configurable, and
+  **40-run Monte Carlo** gives uncertainty bands.
+- **Calibration:** fit to published penetration curves (15% → 37% over 5 years) and a **−2.5
+  price elasticity** from the economics literature. Ran **5 calibrations** in parallel for
+  sensitivity bands.
+- **Validation:** held one market from each group out of the fit. Error vs the benchmark curve
+  was **4.3%** on training markets and **10.3%** on held-out ones (6.4% excluding one rural co-op
+  market, explained below).
+- **Business analysis:**
+  - **5 launch scenarios vs a baseline** at **36 and 60 months**, reporting penetration, revenue, contribution
+    margin and payback month.
+  - A **robustness check** across 3 price elasticities.
+  - A **break-even sweep** (0–50% churn) that turns an unknown, promo churn, into a tripwire
+    leadership can monitor.
+- **Product:** a **Streamlit** app with presets, sliders for price, speed, promo, churn,
+  competitor response and costs, and charts with P10–P90 bands and a payback marker. It runs in
+  ~6 s for all 8 markets and is deployed on Streamlit Community Cloud.
+- **Engineering:** **42 pytest tests** covering the choice model, the monthly simulation step,
+  margin accounting, promo churn and scenario math. Every assumption is labeled in one config
+  file.
 
-Pick a market, start from a preset scenario (or `?preset=a2` in the URL), and adjust price,
-speed, promo, roll-off churn, competitor response and costs. A single market takes ~1.5 s; all 8
-take ~6 s.
+## Tech stack / what I used
+
+| Tool | What I used it for |
+|---|---|
+| **FCC Form 477** (fixed broadband deployment, Dec 2016/2018/2020/2021) | Which technologies (fiber, cable, fixed wireless) reach each census block; estimating when fiber was built in each market |
+| **Census ACS 5-year 2020–2024** (via Census API) | Households and income distribution by tract, which give agent incomes |
+| **Census 2010 SF1 / 2020 PL** | Household counts per block, matched to each FCC filing's block vintage |
+| **Published benchmarks** (ISPreview altnet cohorts, Frontier, AT&T, RVA/FBA, *Review of Network Economics* 2023) | Calibration targets: fiber penetration by year since build, own-price elasticity |
+| **DuckDB + SQL** | Staging, block-vintage detection, availability by tract, market panel, build-age estimation |
+| **Python** (pandas, NumPy) | Agents, choice model, monthly simulation, Monte Carlo, scenario analysis |
+| **SciPy** | Calibration: grid search plus Nelder-Mead optimization |
+| **Streamlit + Plotly** | Interactive scenario app with uncertainty bands |
+| **pytest** | 42 tests on the model and scenario logic |
+| **YAML config** | Every assumption in one labeled file (`config/assumptions.yaml`) |
+| **Git / GitHub / Streamlit Community Cloud** | Version control and deployment |
 
 ## How it works
 
 ```
-FCC Form 477 (availability by census block, 2016-2021) ┐
-Census ACS 2020-24 (households, income by tract)       ├─► DuckDB + SQL ─► tract seed table
-Census 2010/2020 block household counts                ┘                         │
-                                                                                 ▼
-          households as agents (1 agent = 10 households): income, available options,
-          current provider, tenure, contract
-                                                                                 │
-   each month: 5G FWA availability ramps up · competitor price rules check triggers ·
-   a share of households re-shop and choose by multinomial logit
-                                                                                 │
-                  Monte Carlo (40 runs) ─► P10 / P50 / P90 penetration, revenue, margin
+   FCC Form 477          Census ACS           Census block counts
+  (who serves which     (households, income   (2010 & 2020 blocks)
+   census block)         by tract)
+        └──────────────────────┼──────────────────────┘
+                               ▼
+                    DuckDB + SQL pipeline
+             (vintage check, coverage by tract, build age)
+                               ▼
+         ~47,000 household agents in 8 markets (1 agent = 10 households)
+                               ▼
+   ┌──────────────────── every month for 5 years ────────────────────┐
+   │  5G home internet reaches more homes (assumed ramp)              │
+   │  Competitors check their rules -> may cut price                  │
+   │  ~13% of households re-shop and pick an option by:               │
+   │     price (by income) + speed + neighbors on fiber - switch cost │
+   └──────────────────────────────────────────────────────────────────┘
+                               ▼
+   Monte Carlo (40 runs) -> penetration, subscribers, revenue, margin, payback
+                               ▼
+         Calibrated to benchmark curves · validated on held-out markets
+                               ▼
+                       Streamlit scenario app
 ```
 
-- **Choice model:** utility = brand constant + price (scaled by income) + log speed + word of
-  mouth (share of tract neighbors on fiber) − switching cost (rising with tenure).
-- **Competitors:** rule-based price cuts by cable or FWA, triggered N months after launch or
-  when fiber penetration crosses a threshold.
-- **Economics:** contribution margin = revenue − $20/month to serve × subscribers − $500 per
-  install × gross adds. Both costs are labeled assumptions.
-- **Promo end:** a direct roll-off churn share leaves, and the remaining promo customers re-shop
-  at an elevated rate.
+**Contribution margin** = revenue − $20/month to serve each subscriber − $500 per new install.
+Both costs are labeled assumptions you can change in the app.
 
-## Data
+## Data challenges I solved
 
-| Source | Used for |
-|---|---|
-| [FCC Form 477](https://www.fcc.gov/general/broadband-deployment-data-fcc-form-477) fixed broadband deployment, Dec 2016/2018/2020/2021 (MN, IN, IA) | Which technologies reach each block; fiber build year per market |
-| [Census ACS 5-year 2020–2024](https://api.census.gov/data/2024/acs/acs5) (B11001, B19001, B19013) | Households and income distribution by tract |
-| Census 2010 SF1 / 2020 PL block counts | Households per block, matched to each filing's block vintage |
+Full write-ups are in [`docs/data_notes.md`](docs/data_notes.md).
 
-Three data issues found and fixed along the way are written up in
-[`docs/data_notes.md`](docs/data_notes.md):
-- The FCC switched census-block vintage in 2021, which made coverage look like it fell 40 points.
-- Form 477 fixed wireless overstates real 5G FWA competition.
-- Fiber build age has to be inferred from four filings.
+1. **Coverage looked like it collapsed 40 points in a year.**
+   - Cable coverage in Bloomington, IN "fell" from 95% to 57% between 2020 and 2021.
+   - **Cause:** the FCC switched to 2020 census blocks, and 29% of block codes silently dropped
+     out of the join.
+   - **Fix:** the pipeline now detects each filing's block vintage from the data and joins it to
+     the matching Census year. Every year now matches 100%, checked on every build.
+2. **FCC data overstates fixed-wireless competition.**
+   - Form 477 shows fixed wireless "available" to 72–100% of households, but much of it is legacy
+     service at 2–25 Mbps.
+   - **Approach:** FCC coverage became an upper bound only; modern 5G home internet is modeled as
+     an explicit, labeled ramp.
+3. **No build dates in the data.**
+   - Fiber build year was inferred from 4 filings: when the market's lead fiber provider first
+     reached half its 2021 footprint.
+   - Includes noise handling, and flags markets built before the first filing.
+4. **No public subscriber counts to calibrate to.**
+   - Calibrated to published industry curves instead, with LOW/HIGH bands.
+   - Tested on held-out markets rather than claiming a fit to local reality.
+5. **Some model settings can't be identified from the data.**
+   - Penetration curves can't separate price sensitivity from speed sensitivity, so price
+     sensitivity is anchored to a published elasticity, with sensitivity runs at −1.75 and −3.5.
+   - The model was also checked so that a 1 → 2 Gig upgrade is worth less than a $10 price cut.
+6. **The worst held-out market wasn't the model's fault.**
+   - Stearns County, MN missed by 18%.
+   - Its fiber comes mostly from rural telcos and co-ops, and only 61% of its fiber footprint has
+     cable (86–95% elsewhere). The benchmark for commercial overbuilders doesn't describe it.
 
-Every number that isn't data lives in [`config/assumptions.yaml`](config/assumptions.yaml) with
-its source or the word ASSUMPTION.
-
-## Calibration and validation
-
-- **Penetration curve:** public-benchmark curve for an overbuilder against cable: 15 / 24 / 30 /
-  34 / 37% in years 1–5. LOW and HIGH bands come from altnet cohort data, Frontier, AT&T and
-  RVA/FBA figures.
-- **Price sensitivity:** set so fiber's own-price elasticity is **−2.5**, from the own-firm range
-  in *Review of Network Economics* (2023). Sensitivity runs at −1.75 and −3.5.
-- **Fit:** each market is simulated from its own estimated build year. Brand appeal, re-shop rate
-  and word of mouth are fit by grid search plus Nelder-Mead.
-- **Validation:** one market per group is held out of the fit.
-
-| | Train (5 markets) | Holdout (Story, Vigo, Stearns) |
-|---|---|---|
-| MAPE vs benchmark curve | 4.3% | 10.3% (6.4% excluding Stearns) |
-
-Stearns, MN misses by 18%. Its fiber is mostly rural telcos and co-ops, with cable in only 61% of
-the fiber footprint (86–95% elsewhere), so the overbuilder curve doesn't describe it.
-
-## Limitations
+## Limitations & assumptions
 
 - **Calibrated to benchmarks, not observed take rates.** No public source reports fiber
-  subscribers by provider and county, so validation tests whether behavior carries across
-  markets, not whether it matches local reality.
-- **Several behaviors aren't pinned down by the data:** price vs speed sensitivity (set from an
-  elasticity benchmark and a $3.47/month value for 1→2 Gig), switching cost, and word of mouth.
-  Word of mouth fits anywhere from 0.03 to 0.99.
-- **Roll-off churn is unknown.** The model reports the break-even rate instead of assuming one.
-- **Margin excludes** the network build and anything after month 60. 2 Gig is assumed to cost
-  the same as 1 Gig.
+  subscribers by provider and county.
+- **Key behaviors are assumptions:**
+  - Price elasticity (−2.5), the value of extra speed ($3.47/month for 1 → 2 Gig), switching cost.
+  - Word of mouth is weakly identified (it fits anywhere from 0.03 to 0.99).
+- **Promo roll-off churn is unknown.** The model reports the break-even rate instead of guessing.
+- **Costs ($20/month to serve, $500 per install) are assumptions.** Margin excludes the network
+  build and anything after month 60. 2 Gig is assumed to cost the same as 1 Gig.
 - **Competitors follow fixed rules**, not strategic best responses.
-- **Uncertainty bands** are Monte Carlo spread; parameter uncertainty is shown by the sensitivity
-  runs instead.
-- **Form 477 ends in Dec 2021,** so footprints are as of then, and 5G FWA reach after 2021 is
-  an assumed ramp.
+- **FCC Form 477 ends in December 2021,** so footprints are as of then, and 5G home internet reach
+  after 2021 is an assumed ramp.
+- **Uncertainty bands show simulation noise**; parameter uncertainty is covered by the sensitivity
+  runs.
 
-## Repository
+Every assumed number is in [`config/assumptions.yaml`](config/assumptions.yaml) with its source
+or the label ASSUMPTION.
 
+## How to run locally
+
+```bash
+git clone https://github.com/feven-ab/fibersim.git
+cd fibersim
+pip install -r requirements.txt
+streamlit run app/streamlit_app.py
 ```
-app/streamlit_app.py        scenario tool
-config/                     assumptions.yaml (all assumptions), markets.yaml, calibrated_params.yaml
-sql/                        DuckDB staging -> availability -> market panel -> build age
-src/fibersim/               data, pipeline, agents, choice, competitors, simulate, calibrate, scenarios
-data/processed/             small exports the app runs from + scenario/calibration results
-docs/                       findings.md (memo), data_notes.md (data issues & method detail)
-tests/                      pytest: choice model, simulation step, margin accounting, scenarios
-```
 
-**Reproduce from scratch:**
-1. Put the FCC Form 477 state zips in `data/raw/fcc477/` (manual download).
-2. Set `CENSUS_API_KEY` in `.env`.
+The app runs from the small files in `data/processed/`; no API key or raw data is needed. Add
+`?preset=a1` (or `b`, `c1`, `c2`, `baseline`) to the URL to open another scenario.
+
+**Rebuild everything from raw data:**
+1. Download the FCC Form 477 state zips for MN, IN and IA into `data/raw/fcc477/`.
+2. Put a free Census API key in `.env` as `CENSUS_API_KEY=...`.
 3. Run:
 
 ```bash
 pip install -r requirements-dev.txt
-python -m fibersim.data          # Census pulls + filter Form 477 to the 8 counties
-python -m fibersim.pipeline      # DuckDB/SQL build, exports runtime tables
-python -m fibersim.calibrate     # ~8 min, 5 calibrations in parallel
-python -m fibersim.scenarios     # ~10 min, scenario tables and break-even sweep
+export PYTHONPATH=src
+python -m fibersim.data         # Census pulls + filter Form 477 to the 8 counties
+python -m fibersim.pipeline     # DuckDB/SQL build, exports runtime tables
+python -m fibersim.calibrate    # ~8 min: 5 calibrations in parallel
+python -m fibersim.scenarios    # ~10 min: scenario tables + churn break-even sweep
 pytest
 ```
-(Run with `src/` on `PYTHONPATH`, e.g. `PYTHONPATH=src python -m ...`.)
+
+```
+app/              Streamlit app
+config/           assumptions.yaml, markets.yaml, calibrated_params.yaml
+sql/              DuckDB pipeline (staging -> availability -> market panel -> build age)
+src/fibersim/     data, pipeline, agents, choice, competitors, simulate, calibrate, scenarios
+data/processed/   small exports the app runs from + scenario and calibration results
+docs/             findings.md (leadership memo), data_notes.md (data issues & method)
+tests/            pytest suite
+```
