@@ -1,0 +1,14 @@
+# Study markets: county FIPS -> label. Chosen for known fiber-overbuilder activity
+# (Metronet, now part of T-Mobile Fiber) plus comparison counties in the same states.
+# group (from Form 477, see docs/data_notes.md): mature = fiber >90% of HH by 2021;
+# building = fiber footprint grew fast 2018-21; cable_heavy = fiber <45% and cable dominant.
+acs_year: 2024          # ACS 5-year vintage (2020-2024)
+markets:
+  "27109": {group: mature     , name: "Olmsted, MN",    city: "Rochester"}
+  "27013": {group: building   , name: "Blue Earth, MN", city: "Mankato"}
+  "27145": {group: cable_heavy, name: "Stearns, MN",    city: "St. Cloud"}
+  "18157": {group: mature     , name: "Tippecanoe, IN", city: "Lafayette"}
+  "18105": {group: building   , name: "Monroe, IN",     city: "Bloomington"}
+  "18167": {group: building   , name: "Vigo, IN",       city: "Terre Haute"}
+  "19169": {group: mature     , name: "Story, IA",      city: "Ames"}
+  "19113": {group: cable_heavy, name: "Linn, IA",       city: "Cedar Rapids"}

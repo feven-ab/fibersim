@@ -1,0 +1,172 @@
+# FiberSim assumptions.
+#
+# EVERY value in this file is an ASSUMPTION, not data. Measured inputs (households,
+# incomes, technology availability, build age) come from Census + FCC via DuckDB.
+# Each entry says where the number came from or what would replace it.
+
+simulation:
+  months: 36                 # horizon after fiber launch (calibration/elasticity checks)
+  scenario_months: [36, 60]  # Phase 4 scenarios report both horizons
+  agent_scale: 10            # ASSUMPTION (modeling choice): 1 agent = 10 households
+  launch_year: 2026.0        # calendar time of fiber launch (month 0) for forward scenarios
+  n_runs: 40                 # Monte Carlo runs per scenario
+  seed: 42
+
+# ------------------------------------------------------------------ products
+# One representative tier per provider. Prices are $/month, speeds are Mbps download.
+fiber:                       # the T-Mobile Fiber-style entrant
+  price: 65                  # ASSUMPTION: typical 1 Gig overbuilder list price (public price pages)
+  speed_mbps: 1000           # ASSUMPTION: flagship 1 Gig tier
+  promo_price: null          # scenario lever: intro price for the whole market...
+  promo_months: 0            # ...for this many months after launch, then reverts to `price`
+  # ASSUMPTION: share of promo subscribers who re-shop the month the promo ends ("price
+  # shock"), vs the normal monthly reeval_rate. They compare the list price with competitors'
+  # prices and still face the usual switching cost, so not every re-shopper leaves.
+  # No public figure for these markets; scenarios report a2 at each sensitivity value.
+  promo_end_reshop: 0.30
+  promo_end_reshop_sensitivity: [0.15, 0.30, 0.50]
+  # Direct roll-off churn: share of promo subscribers who LEAVE when the promo ends, whatever
+  # the switching cost (applied before the re-shop above). Not a benchmark: it's swept 0-50%
+  # to find the break-even rate where the promo stops beating baseline (scenarios.py).
+  promo_rolloff_churn: 0.0
+  promo_rolloff_churn_sweep: [0.0, 0.05, 0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50]
+  contract_share: 0.0        # ASSUMPTION: no annual contracts (common for fiber entrants)
+
+cable:
+  price: 75                  # ASSUMPTION: post-promo price for a ~500 Mbps cable tier
+  speed_mbps: 500            # ASSUMPTION: typical tier taken (477 shows ~1 Gig *max* advertised)
+  contract_share: 0.30       # ASSUMPTION: share of new cable customers on a 12-month term
+
+fwa:                         # MODERN 5G home internet (not the legacy WISPs in Form 477)
+  price: 55                  # ASSUMPTION: 5G home internet ~$50-60/month
+  price_range: [50, 60]      # Monte Carlo draws uniformly in this range
+  speed_mbps: 200            # ASSUMPTION: 5G home internet ~100-300 Mbps typical
+  speed_range: [100, 300]    # Monte Carlo draws uniformly in this range
+  contract_share: 0.0
+  # Share of ALL households able to buy 5G home internet, by calendar year.
+  # ASSUMPTION: illustrative ramp starting 2021 (carriers expanded 5G home internet
+  # sharply from 2021). Capped per tract by Form 477 fixed-wireless coverage, which
+  # is treated as an UPPER BOUND (477 fixed-wireless coverage is self-reported and overstated).
+  availability_ramp:
+    2020: 0.00
+    2021: 0.10
+    2022: 0.30
+    2023: 0.45
+    2024: 0.55
+    2025: 0.60
+    2026: 0.65
+
+other:                       # outside option: DSL, satellite, legacy fixed wireless, or none
+  price: 50                  # ASSUMPTION
+  speed_mbps: 25             # ASSUMPTION: DSL-class service
+  contract_share: 0.0
+
+# Pre-launch provider shares among options available to a household.
+# ASSUMPTION: renormalized over what each household can actually buy.
+initial_shares:
+  cable: 0.65
+  fwa: 0.10
+  other: 0.25
+
+# ------------------------------------------------------------------ choice model
+# Utility_ij = asc_j + beta_price_i * price_j + beta_speed * ln(speed_j)
+#            + beta_wom * (share of tract neighbors on fiber) * [j = fiber]
+#            - inertia_i * [j != current provider]
+# beta_price_i = beta_price * (ref_income / income_i) ** income_elasticity
+# inertia_i    = switching_cost + tenure_coef * ln(1 + tenure_months / 12)
+# Starting values are ASSUMPTIONS; Phase 3 calibrates a subset to adoption curves.
+choice:
+  asc: {fiber: 0.0, cable: 0.0, fwa: -0.3, other: -1.0}
+  # Utility per $ for a household at ref_income. STARTING VALUE only: calibration rescales
+  # it so fiber's own-price elasticity matches `price_elasticity` below.
+  beta_price: -0.05
+  ref_income: 75000
+  income_elasticity: 0.5     # lower-income households are more price-sensitive
+  # Speed vs price is NOT identified by penetration curves (they only pin down overall
+  # fiber appeal), so the speed weight is anchored to a willingness-to-pay ASSUMPTION:
+  # doubling speed is worth $3.47/month to a ref-income household. beta_speed is derived
+  # from it, beta_speed = wtp * |beta_price| / ln 2, so it rescales whenever beta_price does.
+  # Rationale: studies of broadband demand (e.g. Nevo, Turner & Williams 2016; Liu, Prince &
+  # Wallsten 2018) find sharply diminishing willingness to pay for speed at high tiers. An
+  # earlier value implied $8.32 for 1->2 Gig, nearly equal to a $10 price cut, which failed
+  # the effect-size sanity check.
+  speed_wtp_per_doubling: 3.47   # $/month
+  beta_wom: 1.5              # word of mouth: fiber share among tract neighbors
+  switching_cost: 2.0        # inertia: hassle of switching (install, new router, etc.)
+  tenure_coef: 0.2           # long-tenured customers are stickier
+  reeval_rate: 0.04          # share of households (out of contract) re-shopping each month
+
+# Fiber own-price elasticity: PUBLIC-BENCHMARK ASSUMPTION used to set beta_price.
+# Measured in the model as the arc elasticity of 36-month fiber subscribers for a +/-$5
+# change around the list price (2026 launch, training markets; see calibrate.py).
+#   - Review of Network Economics (De Gruyter, 2023, doi 10.1515/rne-2023-0054): market
+#     demand elasticity 1.72; own-firm elasticity ~2.5 to 4.0 after FWA entry.
+#   - Sawadogo, job market paper (US broadband demand system): ~-5.85 plan-level
+#     elasticity. Cited as an upper reference only (plan-level is more elastic than firm-level).
+# BASE sits at the low end of the own-firm range; LOW/HIGH are sensitivity runs.
+price_elasticity:
+  base: -2.5
+  low: -1.75                 # less price-sensitive
+  high: -3.5                 # more price-sensitive
+
+# ------------------------------------------------------------------ fiber economics
+# Contribution margin = revenue - cost_to_serve * subscribers - install_cost * gross adds.
+# Excludes the network build (sunk and identical across scenarios), overhead and taxes.
+economics:
+  cost_to_serve_monthly: 20  # ASSUMPTION: $/sub/month (network ops, transit, support, billing)
+  install_cost: 500          # ASSUMPTION: $ per gross add (drop, ONT, install labor, acquisition)
+
+# ------------------------------------------------------------------ competitor response
+# Rule-based, configurable. trigger: "months_after_launch" or "fiber_share"
+# (fiber penetration of passed households). Cuts are permanent once triggered.
+competitors:
+  cable:
+    enabled: false
+    trigger: months_after_launch
+    months_after_launch: 6
+    fiber_share_threshold: 0.15
+    price_cut: 15            # ASSUMPTION: $/month
+  fwa:
+    enabled: false
+    trigger: fiber_share
+    months_after_launch: 12
+    fiber_share_threshold: 0.20
+    price_cut: 5
+
+# ------------------------------------------------------------------ calibration targets
+# Fiber penetration (entrant subscribers / households passed) by years since build.
+# PUBLIC-BENCHMARK ASSUMPTION, not observed data for these markets. Figures below were
+# supplied as reported by the cited sources (see docs/data_notes.md section 4):
+#   - ISPreview (Jul 2025), UK altnet cohort study: year-1 take-up 9-19%;
+#     cohorts older than 24 months 30-50%.
+#   - Frontier Q3 2023 earnings call: base fiber footprint penetration 44%, long-term
+#     target 45%+; Frontier 2025 trending schedule: base fiber ~48%.
+#   - Light Reading (2022), AT&T: 37% penetration across its entire fiber footprint,
+#     including new builds.
+#   - RVA / Fiber Broadband Association: ~40% average fiber take rate.
+# Metronet / T-Mobile Fiber are OVERBUILDERS against incumbent cable, so the base curve
+# sits below Frontier's mature-ILEC levels (44-48%) and near AT&T/RVA (37-40%) by year 5.
+# LOW/HIGH years 1 and 5 follow the altnet ranges; years 2-4 are interpolated (ASSUMPTION).
+calibration_targets:
+  horizon_years: 5
+  curves:
+    base: {1: 0.15, 2: 0.24, 3: 0.30, 4: 0.34, 5: 0.37}
+    low:  {1: 0.09, 2: 0.17, 3: 0.23, 4: 0.27, 5: 0.30}
+    high: {1: 0.19, 2: 0.30, 3: 0.37, 4: 0.42, 5: 0.45}
+
+# Calibration design (MODELING CHOICE). These choice parameters are fit to the
+# curve; everything else in `choice` stays as set above.
+calibration:
+  # A 5-point curve identifies three things: where it levels off (asc_fiber), how fast it
+  # gets there (reeval_rate) and whether it is S-shaped (beta_wom). switching_cost trades
+  # off against asc_fiber and reeval_rate along a ridge (fits with sc anywhere ~0-2 were
+  # near-identical), so it stays FIXED at its assumed value above rather than being fit.
+  # beta_price is set in an outer loop so the price elasticity hits its target; the curve
+  # parameters are re-fit at each step (they interact: price shifts fiber's overall appeal).
+  fit_params: [asc_fiber, reeval_rate, beta_wom]
+  elasticity_tol: 0.05       # stop when |simulated - target elasticity| is below this
+  elasticity_runs: 10        # Monte Carlo runs per market per price when measuring elasticity
+  runs_per_market: 4         # Monte Carlo runs per market inside the optimizer
+  validation_runs: 20
+  # Hold out one market from each group (groups defined in config/markets.yaml)
+  holdout: ["19169", "18167", "27145"]   # Story (mature), Vigo (building), Stearns (cable-heavy)

@@ -1,0 +1,17 @@
+# secrets
+.env
+
+# environments & caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ipynb_checkpoints/
+
+# raw downloads (FCC Form 477 zips, Census pulls) - rebuild with `python -m fibersim.data`
+data/raw/
+
+# DuckDB database (28 MB) - rebuild with `python -m fibersim.pipeline`; the app reads the
+# small parquet/CSV exports in data/processed/ instead
+data/processed/*.duckdb
+data/processed/*.duckdb.wal

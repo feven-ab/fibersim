@@ -1,0 +1,5 @@
+# Rebuilding the data (DuckDB/SQL pipeline), calibration and tests.
+-r requirements.txt
+duckdb>=1.1
+scipy>=1.14
+pytest>=8.3

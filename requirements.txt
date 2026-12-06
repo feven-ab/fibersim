@@ -1,0 +1,10 @@
+# Runtime for the Streamlit app and the simulator (what Streamlit Community Cloud installs).
+# The app reads only committed files in config/ and data/processed/.
+streamlit>=1.50
+plotly>=5.24
+pandas>=2.2
+numpy>=2.0
+pyyaml>=6.0
+pyarrow>=17
+requests>=2.32
+python-dotenv>=1.0
