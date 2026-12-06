@@ -5,7 +5,7 @@ the pipeline, not assumed in advance. All numbers below come from `data/processe
 
 Sources: FCC Form 477 Fixed Broadband Deployment (state files for MN, IN, IA; Dec 2016, Dec 2018,
 Dec 2020, Dec 2021), Census 2010 SF1 and 2020 PL 94-171 block counts of occupied housing units,
-and Census ACS 2020–2024 5-year tract data. No T-Mobile internal data is used.
+and Census ACS 2020–2024 5-year tract data. Public data only.
 
 ---
 

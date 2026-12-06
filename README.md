@@ -11,7 +11,8 @@ It is built on public FCC and Census data and calibrated to published industry b
 *The app's opening view: a 12-month $45 launch promo against a $65 launch across 8 markets. The
 promo costs margin up front (installs plus discount), then overtakes the baseline in month 25.*
 
-> Public data and published benchmarks only. No T-Mobile internal data; not affiliated with T-Mobile.
+> Public data only: built entirely from FCC Form 477 availability and Census ACS income data,
+> calibrated to published industry benchmarks.
 
 ## Why I built this
 

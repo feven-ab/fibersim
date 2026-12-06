@@ -19,7 +19,7 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from fibersim.config import load_config, with_overrides  # noqa: E402
-from fibersim.data import load_markets  # noqa: E402
+from fibersim.data import PROCESSED, load_markets  # noqa: E402
 from fibersim.scenarios import TOTAL, payback, scenarios, simulate_markets  # noqa: E402
 
 st.set_page_config(page_title="FiberSim", layout="wide")
@@ -99,6 +99,14 @@ n_runs = st.sidebar.slider("Monte Carlo runs", 10, 40, 20, step=5,
 
 cfg = load_config(band=calibration[0], elasticity=calibration[1])
 presets = scenarios(cfg)
+elasticity = cfg["price_elasticity"]
+cable_price = cfg["cable"]["price"]
+
+# Break-even roll-off churn for the default promo at the selected elasticity (BASE curve),
+# from `python -m fibersim.scenarios`: [roll-off churn only, with the elevated re-shop too]
+be = pd.read_csv(PROCESSED / "promo_rolloff_breakeven.csv")
+be = be[np.isclose(be.elasticity_target, elasticity[calibration[1]])].breakeven_churn
+be_text = f"{be.min() * 100:.0f}-{be.max() * 100:.0f}%"
 
 # ---------------------------------------------------------------- sidebar: scenario
 st.sidebar.header("Scenario")
@@ -128,13 +136,15 @@ if promo_on:
         "Promo-end re-shop (assumption)", [0.15, 0.30, 0.50],
         value=cfg["fiber"]["promo_end_reshop"], format_func=lambda r: f"{r:.0%}", key=k + "rs",
         help="Share of promo subscribers who re-shop the month the promo ends. They still "
-             "face the usual switching cost, so only about 1 in 5 of them leave.")
+             "face the usual switching cost, so at the default prices only about 1 in 5 of "
+             "them leave.")
     promo["promo_rolloff_churn"] = st.sidebar.slider(
         "Roll-off churn: promo subscribers who leave at promo end", 0, 50,
         int(cfg["fiber"]["promo_rolloff_churn"] * 100), step=5, format="%d%%", key=k + "churn",
-        help="Leave outright when the promo ends, whatever the switching cost. At elasticity "
-             "-2.5, the $45/12-month promo stops beating baseline on 60-month margin at about "
-             "27-30%.") / 100
+        help=f"Leave outright when the promo ends, whatever the switching cost. At elasticity "
+             f"{elasticity[calibration[1]]}, the default ${cfg['fiber']['price'] - 20:.0f} "
+             f"12-month promo stops beating baseline on 60-month margin at about {be_text} "
+             f"(BASE curve, all 8 markets).") / 100
 
 
 def competitor_controls(name: str, label: str) -> dict:
@@ -177,7 +187,7 @@ econ = {"economics": {"cost_to_serve_monthly": cts, "install_cost": install}}
 st.title("FiberSim: fiber launch scenarios")
 with st.container(border=True):
     st.markdown("""
-**Key findings** (all 8 markets, 60-month contribution margin vs a \\$65 launch)
+**Key findings** (all 8 markets, base calibration, 60-month contribution margin vs a \\$65 launch)
 - **A 12-month \\$45 promo beats a permanent price cut:** +28% margin, pays back in month 25,
   and wins at every price sensitivity tested, unless more than ~27-30% of promo customers
   leave when it ends.
@@ -276,13 +286,19 @@ with st.expander("Table view (yearly)"):
 
 with st.expander("What's assumed"):
     st.markdown(f"""
-- **Public data only:** FCC Form 477 availability and Census ACS incomes. No T-Mobile internal data.
-- **Calibrated** to public-benchmark penetration curves (overbuilder vs. cable) and an assumed
-  own-price elasticity ({cfg['price_elasticity'][calibration[1]]}). See `docs/data_notes.md`.
+- **Public data only:** built entirely from FCC Form 477 availability and Census ACS income data.
+- **Calibration:** the base calibration uses own-price elasticity {elasticity['base']}, with
+  sensitivity runs at {elasticity['low']} and {elasticity['high']}. You're viewing the
+  **{calibration[0].upper()} penetration curve with elasticity {elasticity[calibration[1]]}**.
+  Penetration curves are public benchmarks for an overbuilder competing with cable; see
+  `docs/data_notes.md`.
 - **Contribution margin** = revenue - cost to serve x subscribers - install cost x gross adds.
-  It excludes the network build and value after month {months}.
-- **Promo end:** subscribers re-shop with the chosen probability. About 1 in 5 re-shoppers
-  leave, because \\$65 fiber still undercuts \\$75 cable. This may understate real roll-off churn.
+  It excludes the network build cost and any value after the selected {months}-month horizon.
+- **Promo end:** the roll-off churn share leaves outright; the remaining promo subscribers
+  re-shop with the chosen probability. At the default prices about 1 in 5 re-shoppers leave,
+  because \\${cfg['fiber']['price']:.0f} fiber undercuts \\${cable_price:.0f} cable. At elasticity
+  {elasticity[calibration[1]]}, the default promo stops beating baseline once roll-off churn
+  passes about {be_text} (computed on the BASE curve, all 8 markets).
 - **Faster tiers** are assumed to cost the same to serve and install as 1 Gig.
 - **Stearns, MN** fiber is mostly rural telcos and co-ops with little cable overlap, so it isn't
   an overbuilder market.
