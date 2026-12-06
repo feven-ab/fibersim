@@ -30,8 +30,8 @@ from fibersim.simulate import monte_carlo
 TOTAL = "All 8 markets"
 ELASTICITIES = ("low", "base", "high")          # elasticity bands on the BASE curve
 HORIZON = 60                                     # longest scenario horizon (payback search)
-KEEP = ["month", "run", "subs_fiber", "fiber_passed", "fiber_price", "fiber_revenue_cum",
-        "fiber_margin_cum"]
+KEEP = ["month", "run", "subs_fiber", "fiber_passed", "fiber_promo_subs", "fiber_revenue",
+        "fiber_revenue_cum", "fiber_margin_cum"]
 
 
 def scenarios(cfg: dict) -> dict[str, dict]:
@@ -40,7 +40,8 @@ def scenarios(cfg: dict) -> dict[str, dict]:
     return {
         "baseline": {},
         "a1 -$10 list price": {"fiber": {"price": price - 10}},
-        "a2 -$20 promo, 12 mo": {"fiber": {"promo_price": price - 20, "promo_months": 12}},
+        "a2 -$20 promo, 12 mo": {"fiber": {"promo_price": price - 20, "promo_months": 12,
+                                           "promo_window_months": 12}},
         "b cable -$15 at month 6": {"competitors": {"cable": {
             "enabled": True, "trigger": "months_after_launch", "months_after_launch": 6,
             "price_cut": 15}}},
@@ -73,12 +74,12 @@ def simulate_markets(cfg: dict, named: dict[str, dict], n_runs: int, months: int
             out.append(mc.assign(market=m["name"], scenario=name))
     d = pd.concat(out, ignore_index=True)
     tot = (d.groupby(["scenario", "run", "month"], as_index=False)
-           [["subs_fiber", "fiber_passed", "fiber_revenue_cum", "fiber_margin_cum"]].sum())
-    tot["fiber_price"] = d.groupby(["scenario", "run", "month"]).fiber_price.first().to_numpy()
+           [["subs_fiber", "fiber_passed", "fiber_promo_subs", "fiber_revenue",
+             "fiber_revenue_cum", "fiber_margin_cum"]].sum())
     d = pd.concat([d, tot.assign(market=TOTAL)], ignore_index=True)
     d["penetration"] = d.subs_fiber / d.fiber_passed
-    # month-M run-rate margin: subscribers x (price - cost to serve), before that month's installs
-    d["margin_run_rate"] = d.subs_fiber * (d.fiber_price - cfg["economics"]["cost_to_serve_monthly"])
+    # month-M run-rate margin: that month's revenue - cost to serve, before its install costs
+    d["margin_run_rate"] = d.fiber_revenue - d.subs_fiber * cfg["economics"]["cost_to_serve_monthly"]
     return d
 
 

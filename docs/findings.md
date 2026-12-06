@@ -6,12 +6,17 @@ cost). Public data and published benchmarks only.
 
 ## Recommendations
 
-1. **Launch with a 12-month promo ($45, then $65), not a lower list price.**
-   - Earns **28% more margin** than a $65 launch over 5 years and pays back in about **2 years**.
+1. **Launch with a promo, not a lower list price.** Customers who join in the first year pay
+   $45 for their first 12 months, then $65.
+   - Earns **27% more margin** than a $65 launch over 5 years and pays back in about
+     **2.5 years** (month 29).
    - It is the only price move that wins whether customers are more or less price-sensitive
-     than we assume (+15% to +44%).
-   - **Tripwire:** the promo stops paying if more than **about 27–30%** of promo customers leave
-     when it ends (17–19% if customers are less price-sensitive than assumed). Track roll-off
+     than we assume (+12% to +45%).
+   - **Treat +27% as an upper-end estimate.** The model connects every customer who signs up
+     immediately, so year-1 penetration under the promo (24.5%) runs above industry
+     benchmarks (9–19%). The direction is solid; the size should be confirmed in a pilot market.
+   - **Tripwire:** the promo stops paying if more than **about 28–31%** of promo customers leave
+     when it ends (17–18% if customers are less price-sensitive than assumed). Track roll-off
      churn from the first cohort, and if it heads past ~20%, shorten or end the promo.
 
 2. **Don't cut the list price by $10 to chase share.**
@@ -35,7 +40,7 @@ cost). Public data and published benchmarks only.
 | Option | Penetration, yr 3 / yr 5 | 5-yr margin vs $65 launch | Pays back vs $65 launch | Holds if price sensitivity is off? |
 |---|---|---|---|---|
 | $65 list, 1 Gig (baseline) | 25% / 31% | $76M | – | – |
-| **$45 promo for 12 months** | 30% / 33% | **+28%** | month 25 | **Yes** |
+| **$45 promo, first 12 months per customer** | 31% / 33% | **+27%** | month 29 | **Yes** |
 | $55 list price | 37% / 45% | ±0% | month 60 | No |
 | **2 Gig at $65** | 29% / 35% | **+18%** | month 21 | **Yes** |
 | 2 Gig at $75 | 19% / 23% | +5% | immediately | No |

@@ -16,7 +16,8 @@ def test_promo_variants_cover_each_reshop_assumption(cfg):
     v = promo_variants(cfg)
     rates = sorted(o["fiber"]["promo_end_reshop"] for o in v.values())
     assert rates == sorted(cfg["fiber"]["promo_end_reshop_sensitivity"])
-    assert all(o["fiber"]["promo_months"] == 12 for o in v.values())
+    assert all(o["fiber"]["promo_months"] == 12 and o["fiber"]["promo_window_months"] == 12
+               for o in v.values())
 
 
 def test_vs_baseline_within_each_market():

@@ -26,11 +26,12 @@ def speed_coef(p: dict) -> float:
 def utilities(income, current, tenure, wom, prices, speeds, avail, p: dict) -> np.ndarray:
     """Deterministic utility V (n, 4); unavailable options get -inf.
 
-    income, current, tenure, wom: (n,) arrays; prices, speeds: (4,) arrays; avail: (n, 4) bool.
+    income, current, tenure, wom: (n,) arrays; speeds: (4,); avail: (n, 4) bool.
+    prices: (4,) for everyone, or (n, 4) when households face different prices (promos).
     """
     asc = np.array([p["asc"][o] for o in OPTIONS])
     v = (asc[None, :]
-         + price_sensitivity(income, p)[:, None] * np.asarray(prices, float)[None, :]
+         + price_sensitivity(income, p)[:, None] * np.atleast_2d(np.asarray(prices, float))
          + speed_coef(p) * np.log(np.asarray(speeds, float))[None, :])
     v[:, FIBER] += p["beta_wom"] * wom
     inertia = p["switching_cost"] + p["tenure_coef"] * np.log1p(tenure / 12)

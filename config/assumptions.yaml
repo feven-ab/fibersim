@@ -17,8 +17,12 @@ simulation:
 fiber:                       # the T-Mobile Fiber-style entrant
   price: 65                  # ASSUMPTION: typical 1 Gig overbuilder list price (public price pages)
   speed_mbps: 1000           # ASSUMPTION: flagship 1 Gig tier
-  promo_price: null          # scenario lever: intro price for the whole market...
-  promo_months: 0            # ...for this many months after launch, then reverts to `price`
+  # Launch promo (scenario lever), tracked per customer: households that join within
+  # `promo_window_months` of launch pay `promo_price` for their first `promo_months` months,
+  # then roll off to `price` individually (roll-off churn and re-shop below apply then).
+  promo_price: null          # null = no promo
+  promo_months: 12           # promo length per customer, from their join month
+  promo_window_months: 0     # who is eligible: joins in months 1..N after launch (0 = no promo)
   # ASSUMPTION: share of promo subscribers who re-shop the month the promo ends ("price
   # shock"), vs the normal monthly reeval_rate. They compare the list price with competitors'
   # prices and still face the usual switching cost, so not every re-shopper leaves.

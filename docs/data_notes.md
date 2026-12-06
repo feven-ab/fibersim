@@ -336,27 +336,44 @@ elasticities −1.75, −2.5 and −3.5.
 |---|---|---|---|---|---|---|
 | Baseline ($65, 1 Gig) | 25.2% / 30.6% | $17.7M | $76.2M | – | – | – |
 | (a1) −$10 list price | 36.9% / 45.2% | $10.1M (−43%) | $76.2M (±0%) | month 60 (break-even) | − / ≈0 / + | **no** |
-| (a2) $45 promo, 12 mo (30% re-shop) | 29.9% / 33.0% | $27.6M (+56%) | $97.1M (+28%) | month 25 | + / + / + | **yes** |
+| (a2) $45 promo, 12 mo per customer (30% re-shop) | 30.7% / 33.2% | $24.5M (+38%) | $96.5M (+27%) | month 29 | + / + / + | **yes** |
 | (b) Cable −$15 at month 6 | 19.0% / 22.5% | $13.0M (−27%) | $54.1M (−29%) | never; behind from month 26 | − / − / − | **yes** (worse) |
 | (c1) 2 Gig, same price | 28.5% / 34.6% | $21.8M (+23%) | $90.2M (+18%) | month 21 | + / + / + | **yes** |
 | (c2) 2 Gig at $75 | 19.3% / 23.2% | $23.5M (+33%) | $80.2M (+5%) | ahead from start | + / + / − | **no** |
 
 60-month margin vs baseline by elasticity (−1.75 / −2.5 / −3.5): a1 −18% / 0% / +24%;
-a2 +15% / +28% / +44%; b −23% / −29% / −37%; c1 +13% / +18% / +25%; c2 +18% / +5% / −7%.
+a2 +12% / +27% / +45%; b −23% / −29% / −37%; c1 +13% / +18% / +25%; c2 +18% / +5% / −7%.
 
-### Promo-end churn (scenario a2)
+### How the promo works (scenario a2)
 
-When the 12-month promo ends, every fiber subscriber (all of them joined at the promo price,
-which applied market-wide) re-shops that month with probability `promo_end_reshop`, instead of
-the normal ~13%/month. They compare the $65 list price with competitors' current prices, and
-still face the usual switching cost. **Assumption** in `config/assumptions.yaml`, with
-sensitivity 15% / 30% / 50%.
+The promo is tracked **per customer**, not as a launch-window price:
+- **Who is eligible:** households that join fiber in months 1–12 after launch
+  (`promo_window_months`).
+- **What they pay:** $45 for their own first 12 months, counted from the month they join
+  (`promo_months`), then the $65 list price.
+- **Roll-off is staggered:** a customer who joins in month 3 rolls off in month 15, and one who
+  joins in month 11 rolls off in month 23. So roll-offs are spread over months 13–24 instead of
+  all landing in month 13.
+- **Offered once:** households that leave and come back later pay list price.
+- **Who sees which price:** non-subscribers see $45 while the window is open, and $65 after
+  it closes.
+
+An earlier version charged the whole market $45 for months 1–12. Moving to per-customer timing
+changed (a2) from +28% to **+27%** 60-month margin, and payback from month 25 to **month 29**.
+Customers who join late in the window now keep the discount until as late as month 24.
+
+### Promo-end churn
+
+In their own roll-off month, each promo subscriber re-shops with probability `promo_end_reshop`
+instead of the normal ~13%/month. They compare the $65 list price with competitors' current
+prices, and still face the usual switching cost. **Assumption** in `config/assumptions.yaml`,
+with sensitivity 15% / 30% / 50%.
 
 | Promo-end re-shop | Promo subscribers who actually leave | Pen. 36 / 60 | 60-mo margin vs base (−1.75 / −2.5 / −3.5) | Payback (−2.5) | Robust? |
 |---|---|---|---|---|---|
-| 15% | 3.0% | 30.4% / 33.2% | +18% / +31% / +48% | month 24 | yes |
-| **30%** | **6.2%** | 29.9% / 33.0% | +15% / +28% / +44% | month 25 | yes |
-| 50% | 10.1% | 29.6% / 32.8% | +12% / +23% / +40% | month 26 | yes |
+| 15% | 2.8% | 31.0% / 33.4% | +14% / +29% / +49% | month 28 | yes |
+| **30%** | **5.9%** | 30.7% / 33.2% | +12% / +27% / +45% | month 29 | yes |
+| 50% | 9.5% | 30.3% / 33.1% | +9% / +23% / +39% | month 30 | yes |
 
 **Only about 1 in 5 re-shoppers leaves.** At $65, fiber is still $10 cheaper than cable and
 faster than FWA, and leaving costs the usual switching cost. So even a 50% re-shop rate means
@@ -376,22 +393,22 @@ baseline on 60-month margin (linear interpolation between steps):
 
 | Elasticity | Break-even churn, roll-off churn only | Break-even, plus 30% elevated re-shop |
 |---|---|---|
-| −1.75 | 19% | 17% |
-| **−2.5** | **30%** | **27%** |
-| −3.5 | 36% | 35% |
+| −1.75 | 18% | 17% |
+| **−2.5** | **31%** | **28%** |
+| −3.5 | 40% | 37% |
 
-**Promo wins unless more than ~27–30% of promo customers leave at roll-off** (BASE). That
-falls to ~17–19% if customers are less price-sensitive (−1.75) and rises to ~35% if more
-price-sensitive (−3.5). Payback slips as churn rises: at −2.5, from month 24 with no churn to
-month 36 at 20% and month 60 at 30%.
+**Promo wins unless more than ~28–31% of promo customers leave at roll-off** (BASE). That
+falls to ~17–18% if customers are less price-sensitive (−1.75), and rises to ~37–40% if they
+are more price-sensitive (−3.5). Payback slips as churn rises. At −2.5, it goes from month 28
+with no churn to month 31 at 10%, month 39 at 20%, and month 56 at 30%.
 
-Margin vs baseline at −2.5 by churn (roll-off churn only): 0% → +32%, 10% → +21%,
-20% → +11%, 30% → 0%, 40% → −11%, 50% → −22%.
+Margin vs baseline at −2.5 by churn (roll-off churn only): 0% → +29%, 10% → +20%,
+20% → +10%, 30% → +1%, 40% → −9%, 50% → −18%.
 
 ### What holds and what doesn't
 
-- **Robust across elasticities:** the 12-month promo beats baseline on 60-month margin (+15% to
-  +44%) with the re-shop mechanism, and keeps winning up to 17–19% direct roll-off churn even
+- **Robust across elasticities:** the 12-month promo beats baseline on 60-month margin (+12% to
+  +45%) with the re-shop mechanism. It keeps winning up to 17–18% direct roll-off churn even
   in the least price-sensitive case. 2 Gig at the same price also wins (+13% to
   +25%), and a cable price cut hurts (−23% to −37%).
 - **Not robust:**
@@ -407,5 +424,40 @@ Margin vs baseline at −2.5 by churn (roll-off churn only): 0% → +32%, 10% �
 - 2 Gig is assumed to cost the same to serve and install as 1 Gig.
 - Margin excludes the network build and any value after month 60.
 - P10–P90 ranges reflect Monte Carlo spread only, not parameter uncertainty; the elasticity
-  sensitivity above is the main parameter check.
+  sensitivity above is the main parameter check. The app can also show a lighter band for the
+  LOW–HIGH curve calibrations ("Show calibration range").
+- The promo's year-1 penetration is above the benchmark range; see the next subsection.
 - Stearns has the highest penetration in every scenario, for the reasons in section 5c.
+
+### Year-1 check: the promo runs above the 9–19% benchmark
+
+Month-12 penetration for a 2026 launch (all 8 markets, BASE, −2.5, `scenario_curves.csv`):
+
+| Scenario | Month-12 penetration (P10–P90) | Range across the 8 markets |
+|---|---|---|
+| Baseline ($65) | 12.1% (11.9–12.5%) | 11.9–14.4% |
+| (a1) −$10 list price | 17.6% (17.2–18.1%) | 16.6–19.7% |
+| **(a2) $45 promo, 12-month window** | **24.5% (24.3–25.2%)** | **22.5–26.8%** |
+
+The baseline and the −$10 cut sit inside the 9–19% year-1 range from the altnet cohort study.
+(The baseline sits below the 15% BASE target because a 2026 launch meets mature 5G FWA. The
+calibration markets were built in 2016–2020.) **The promo is 5–8 points above the top of the
+range.**
+
+Why it's still above:
+- **A large price cut applied to everyone who shops in year 1.** For 12 months, every household
+  that re-shops sees fiber at $45, 31% below list. The −2.5 elasticity was set from ±$5 changes
+  around $65, so a $20 cut is an extrapolation. The logit model also has no ceiling on how
+  many households a deep discount can pull in early.
+- **No limit on how fast customers can be connected.** About 13% of households re-shop each
+  month, and anyone who picks fiber is connected that month. Real launches are limited by
+  install crews, marketing reach and the build itself (homes are passed gradually, not all on
+  day 1). Those limits cap year-1 adds, and the model leaves them out.
+- **The benchmarks are averages over launches, many with promos.** A typical launch includes
+  some promotional pricing, so a $45-for-a-year offer on top of a calibrated baseline counts
+  part of that promo effect twice.
+
+**What it means for the finding:** the promo's early customer gain, and with it its margin
+lead, is probably **overstated**. The direction (promo beats a permanent cut) holds at every
+elasticity. The size (+27%) is an upper-end estimate. A monthly cap on installs, or a
+marketing-reach ramp in year 1, would be the next model change to test it.

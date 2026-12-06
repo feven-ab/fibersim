@@ -3,7 +3,7 @@ import numpy as np
 from fibersim.agents import INCOME_EDGES, build_households, fwa_share_at
 from fibersim.competitors import CompetitorState, update_competitors
 from fibersim.config import FIBER, OPTIONS, with_overrides
-from fibersim.simulate import fiber_price, monte_carlo, promo_end_month, run, step
+from fibersim.simulate import PromoBook, monte_carlo, run, step
 
 PRICES = np.array([65.0, 75.0, 55.0, 50.0])
 SPEEDS = np.array([1000.0, 500.0, 200.0, 25.0])
@@ -107,12 +107,6 @@ def test_fiber_share_trigger_and_disabled_rule():
     assert update_competitors(s, 11, 0.21, rules) == {"fwa": 5.0, "cable": 0.0}
 
 
-def test_promo_price_window(cfg):
-    c = with_overrides(cfg, {"fiber": {"promo_price": 45, "promo_months": 12}})
-    assert fiber_price(c, 12) == 45 and fiber_price(c, 13) == c["fiber"]["price"]
-
-
-# ---------------------------------------------------------------- full run
 def test_run_accounting_and_reproducibility(cfg, seed_df):
     def one():
         r = np.random.default_rng(7)
@@ -147,39 +141,66 @@ def test_margin_is_revenue_less_serving_and_install_costs(cfg, seed_df):
     assert a.loc[0, "fiber_gross_adds"] == 0
 
 
-def test_promo_end_triggers_price_shock_reshop(cfg, seed_df):
-    promo = {"fiber": {"promo_price": 45, "promo_months": 12}}
-    assert promo_end_month(cfg) is None and promo_end_month(with_overrides(cfg, promo)) == 13
+# ---------------------------------------------------------------- per-customer promo
+PROMO = {"fiber": {"promo_price": 45, "promo_months": 12, "promo_window_months": 12}}
 
+
+def test_promo_book_prices_each_customer_from_their_own_join_month():
+    b = PromoBook(price=45, window=2, length=3, left=np.zeros(3, int), had=np.zeros(3, bool),
+                  done=np.zeros(3, bool))
+    off = np.zeros(3, bool)
+    assert (b.fiber_prices(off, 1, 65) == 45).all()            # offered during the window
+    joined1 = np.array([True, False, False])
+    b.update(off, joined1, month=1)                             # household 0 joins in month 1
+    joined2 = np.array([True, True, False])
+    b.update(joined1, joined2, month=2)                         # household 1 joins in month 2
+    assert (b.fiber_prices(joined2, 3, 65) == [45, 45, 65]).all()   # 2 can't join at promo now
+    paid = [b.update(joined2, joined2, m).copy() for m in (3, 4)]
+    assert paid[0].tolist() == [True, True, False]              # month 3: 0's 3rd, 1's 2nd month
+    assert paid[1].tolist() == [False, True, False]             # month 4: 0 has rolled off
+    assert b.rolling_off(joined2).tolist() == [True, True, False]
+
+
+def test_promo_revenue_and_rolloffs_follow_each_customer(cfg, seed_df):
+    c = with_overrides(cfg, PROMO)
+    r = np.random.default_rng(5)
+    a = run(build_households(seed_df, c, r), c, r)
+    list_p = c["fiber"]["price"]
+    assert np.allclose(a.fiber_revenue, 45 * a.fiber_promo_subs
+                       + list_p * (a.subs_fiber - a.fiber_promo_subs))
+    assert (a.fiber_promo_subs <= a.subs_fiber).all()
+    assert a.loc[a.month > 12, "fiber_promo_adds"].sum() == 0          # window closes at 12
+    assert a.loc[a.month <= 12, "fiber_rolloffs"].sum() == 0           # earliest roll-off: 13
+    assert a.loc[a.month > 24, "fiber_promo_subs"].sum() == 0          # last joiners done by 24
+    assert a.loc[a.month.between(13, 24), "fiber_rolloffs"].sum() > 0  # staggered roll-offs
+
+
+def test_no_promo_when_window_is_zero(cfg, seed_df):
+    off = with_overrides(cfg, {"fiber": {"promo_price": 45, "promo_window_months": 0}})
+    assert monte_carlo(seed_df, cfg, n_runs=2).equals(monte_carlo(seed_df, off, n_runs=2))
+
+
+def test_promo_end_triggers_price_shock_reshop(cfg, seed_df):
     def subs(reshop):
-        c = with_overrides(cfg, promo)
+        c = with_overrides(cfg, PROMO)
         c = with_overrides(c, {"fiber": {"promo_end_reshop": reshop}})
         return monte_carlo(seed_df, c, n_runs=4).groupby("month").subs_fiber.mean()
 
     calm, shock = subs(0.0), subs(1.0)
-    assert calm.loc[:12].equals(shock.loc[:12])          # identical until the promo ends
-    assert shock.loc[13] < calm.loc[13]                  # everyone re-shops at the $65 list price
+    assert calm.loc[:12].equals(shock.loc[:12])          # identical until the first roll-off
+    assert shock.loc[24] < calm.loc[24]                  # roll-off re-shoppers face $65 list
 
 
-def _providers_after(cfg, seed_df, months):
-    c = with_overrides(cfg, {"simulation": {"months": months}})
+def test_full_rolloff_churn_removes_every_rolling_subscriber(cfg, seed_df):
+    c = with_overrides(cfg, {"fiber": {**PROMO["fiber"], "promo_rolloff_churn": 1.0}})
     r = np.random.default_rng(11)
-    hh = build_households(seed_df, c, r)
-    run(hh, c, r)
-    return hh.provider.copy()
-
-
-def test_full_rolloff_churn_removes_every_promo_subscriber(cfg, seed_df):
-    c = with_overrides(cfg, {"fiber": {"promo_price": 45, "promo_months": 12,
-                                       "promo_rolloff_churn": 1.0}})
-    before, after = _providers_after(c, seed_df, 12), _providers_after(c, seed_df, 13)
-    assert (before == FIBER).any()
-    assert not (after[before == FIBER] == FIBER).any()        # none stay, none re-join that month
+    a = run(build_households(seed_df, c, r), c, r)
+    assert a.fiber_rolloffs.sum() > 0
+    assert (a.fiber_rolloff_churned == a.fiber_rolloffs).all()
 
 
 def test_zero_rolloff_churn_changes_nothing(cfg, seed_df):
-    promo = {"fiber": {"promo_price": 45, "promo_months": 12}}
-    a = monte_carlo(seed_df, with_overrides(cfg, promo), n_runs=3)
-    b = monte_carlo(seed_df, with_overrides(cfg, {"fiber": {**promo["fiber"],
+    a = monte_carlo(seed_df, with_overrides(cfg, PROMO), n_runs=3)
+    b = monte_carlo(seed_df, with_overrides(cfg, {"fiber": {**PROMO["fiber"],
                                                             "promo_rolloff_churn": 0.0}}), n_runs=3)
     assert a.equals(b)

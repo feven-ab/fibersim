@@ -5,13 +5,16 @@ Each month:
   2. Competitor rules check last month's fiber penetration and may cut prices.
   3. A random `reeval_rate` share of out-of-contract households re-shop and pick an
      option with the logit model; everyone else stays put.
-     The month a launch promo ends, a direct share of fiber subscribers leaves
-     (fiber.promo_rolloff_churn) and the rest re-shop with an elevated probability
-     (fiber.promo_end_reshop).
-  4. Fiber contribution margin = revenue - cost to serve x subscribers - install cost x
+  4. Launch promo (optional), tracked per customer: households that join fiber within
+     `promo_window_months` of launch pay `promo_price` for their first `promo_months`
+     months, then roll off individually. In their roll-off month a `promo_rolloff_churn`
+     share leaves outright and the rest re-shop with probability `promo_end_reshop`.
+  5. Fiber contribution margin = revenue - cost to serve x subscribers - install cost x
      gross adds (config `economics`).
 """
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -31,10 +34,16 @@ def neighbor_fiber_share(hh: Households) -> np.ndarray:
     return (on_fiber / np.maximum(size, 1))[hh.tract]
 
 
+def rows_for(prices: np.ndarray, idx: np.ndarray) -> np.ndarray:
+    """Prices for households `idx`: a shared (4,) vector, or their rows of an (n, 4) matrix."""
+    return prices[idx] if np.ndim(prices) == 2 else prices
+
+
 def step(hh: Households, prices, speeds, avail: np.ndarray, params: dict, cfg: dict,
          rng: np.random.Generator, reshop_prob: np.ndarray | float | None = None) -> int:
     """Advance households one month in place; return number of switches.
 
+    prices: (4,) shared, or (n, 4) per household (e.g. promo vs list price for fiber).
     reshop_prob: per-household probability of re-shopping this month (default reeval_rate).
     """
     reshop_prob = params["reeval_rate"] if reshop_prob is None else reshop_prob
@@ -43,7 +52,7 @@ def step(hh: Households, prices, speeds, avail: np.ndarray, params: dict, cfg: d
 
     wom = neighbor_fiber_share(hh)[shoppers]
     v = utilities(hh.income[shoppers], hh.provider[shoppers], hh.tenure[shoppers], wom,
-                  prices, speeds, avail[shoppers], params)
+                  rows_for(prices, shoppers), speeds, avail[shoppers], params)
     new = sample_choices(v, rng)
 
     switch = new != hh.provider[shoppers]
@@ -58,21 +67,23 @@ def step(hh: Households, prices, speeds, avail: np.ndarray, params: dict, cfg: d
 
 
 def promo_rolloff_churn(hh: Households, prices, speeds, avail: np.ndarray, params: dict,
-                        cfg: dict, rng: np.random.Generator, churn: float) -> np.ndarray:
-    """Promo end: a `churn` share of fiber subscribers leave, whatever the switching cost.
+                        cfg: dict, rng: np.random.Generator, churn: float,
+                        rolling: np.ndarray) -> np.ndarray:
+    """Promo roll-off: a `churn` share of the households in `rolling` (fiber subscribers
+    whose promo ends this month) leave, whatever the switching cost.
 
     Leavers pick among their non-fiber options with the logit model. Switching cost applies
     equally to every non-fiber option, so it doesn't affect which one they pick. Returns
     the indices of leavers.
     """
-    on = np.flatnonzero(hh.provider == FIBER)
+    on = np.flatnonzero(rolling)
     leave = on[rng.random(len(on)) < churn]
     if len(leave) == 0:
         return leave
     av = avail[leave].copy()
     av[:, FIBER] = False
     v = utilities(hh.income[leave], hh.provider[leave], hh.tenure[leave],
-                  np.zeros(len(leave)), prices, speeds, av, params)
+                  np.zeros(len(leave)), rows_for(prices, leave), speeds, av, params)
     hh.provider[leave] = sample_choices(v, rng)
     hh.tenure[leave] = 0
     contract_share = np.array([cfg[o].get("contract_share", 0.0) for o in OPTIONS])
@@ -81,19 +92,47 @@ def promo_rolloff_churn(hh: Households, prices, speeds, avail: np.ndarray, param
     return leave
 
 
-def promo_end_month(cfg: dict) -> int | None:
-    """First month at list price after a launch promo, or None if there is no promo."""
-    f = cfg["fiber"]
-    if f.get("promo_price") is None or f.get("promo_months", 0) <= 0:
-        return None
-    return int(f["promo_months"]) + 1
+@dataclass
+class PromoBook:
+    """Per-customer launch promo. Households that join fiber in months 1..window pay
+    `price` for their first `length` months (join month included), then roll off."""
+    price: float
+    window: int
+    length: int
+    left: np.ndarray        # promo months still to pay (0 = paying list price)
+    had: np.ndarray         # ever received the promo (it's offered once per household)
+    done: np.ndarray        # promo finished: rolled off, or left fiber while on promo
 
+    @classmethod
+    def from_config(cls, cfg: dict, n: int) -> "PromoBook | None":
+        f = cfg["fiber"]
+        if (f.get("promo_price") is None or f.get("promo_window_months", 0) <= 0
+                or f.get("promo_months", 0) <= 0):
+            return None
+        return cls(float(f["promo_price"]), int(f["promo_window_months"]), int(f["promo_months"]),
+                   np.zeros(n, int), np.zeros(n, bool), np.zeros(n, bool))
 
-def fiber_price(cfg: dict, month: int) -> float:
-    f = cfg["fiber"]
-    if f.get("promo_price") is not None and month <= f.get("promo_months", 0):
-        return float(f["promo_price"])
-    return float(f["price"])
+    def fiber_prices(self, on_fiber: np.ndarray, month: int, list_price: float) -> np.ndarray:
+        """Fiber price each household faces this month: the promo price while paying it, and
+        as the offer to eligible non-subscribers during the window; list price otherwise."""
+        offer = ~on_fiber & ~self.had & (month <= self.window)
+        promo = (on_fiber & (self.left > 0)) | offer
+        return np.where(promo, self.price, list_price)
+
+    def rolling_off(self, on_fiber: np.ndarray) -> np.ndarray:
+        """Subscribers whose promo has ended: their first month at list price."""
+        return on_fiber & self.had & (self.left == 0) & ~self.done
+
+    def update(self, was_fiber: np.ndarray, now_fiber: np.ndarray, month: int) -> np.ndarray:
+        """Book joins and leaves after this month's choices; return who pays promo this month."""
+        new = now_fiber & ~was_fiber & ~self.had & (month <= self.window)
+        self.left[new], self.had[new] = self.length, True
+        left_fiber = was_fiber & ~now_fiber
+        self.done[left_fiber & self.had] = True       # left during/after promo: no roll-off later
+        self.left[left_fiber] = 0
+        paying = now_fiber & (self.left > 0)
+        self.left[paying] -= 1
+        return paying
 
 
 def run(hh: Households, cfg: dict, rng: np.random.Generator, launch_year: float | None = None,
@@ -105,44 +144,65 @@ def run(hh: Households, cfg: dict, rng: np.random.Generator, launch_year: float 
     params, econ = cfg["choice"], cfg["economics"]
     speeds = np.array([cfg["fiber"]["speed_mbps"], cfg["cable"]["speed_mbps"], fwa_speed,
                        cfg["other"]["speed_mbps"]], dtype=float)
+    list_price = float(cfg["fiber"]["price"])
+    promo = PromoBook.from_config(cfg, hh.n)
     passed = hh.fiber_avail.sum()
     state = CompetitorState()
-    rows, penetration, roll_off = [], 0.0, promo_end_month(cfg)
+    rows, penetration = [], 0.0
 
     for month in range(cfg["simulation"]["months"] + 1):
         fwa_share = fwa_share_at(launch_year + month / 12, cfg["fwa"]["availability_ramp"])
         cuts = update_competitors(state, month, penetration, cfg["competitors"])
-        prices = np.array([fiber_price(cfg, month), cfg["cable"]["price"] - cuts.get("cable", 0),
+        market = np.array([list_price, cfg["cable"]["price"] - cuts.get("cable", 0),
                            fwa_price - cuts.get("fwa", 0), cfg["other"]["price"]], dtype=float)
-        switches, was_fiber = 0, hh.provider == FIBER
+        prices = market
+        was_fiber = hh.provider == FIBER
+        switches, n_rolling, n_churned = 0, 0, 0
+        if promo is not None:
+            prices = np.tile(market, (hh.n, 1))
+            prices[:, FIBER] = promo.fiber_prices(was_fiber, month, list_price)
         if month > 0:                                   # month 0 = launch-day snapshot
             reshop, avail = None, hh.availability(fwa_share)
-            if month == roll_off:
-                # Price shock. Everyone on fiber joined at the promo price (it applies to the
-                # whole market). First a direct roll-off churn share leaves outright; the rest
-                # re-shop with the elevated probability, comparing the list price with
-                # competitors' current prices. Leavers don't re-shop again this month.
+            rolling = promo.rolling_off(was_fiber) if promo is not None else None
+            if rolling is not None and rolling.any():
+                # Price shock for subscribers whose own promo just ended: a direct roll-off
+                # churn share leaves outright; the rest re-shop with the elevated probability,
+                # comparing the list price with competitors' current prices.
+                promo.done |= rolling
                 churn = cfg["fiber"].get("promo_rolloff_churn", 0.0)
-                leavers = (promo_rolloff_churn(hh, prices, speeds, avail, params, cfg, rng, churn)
+                leavers = (promo_rolloff_churn(hh, prices, speeds, avail, params, cfg, rng, churn,
+                                               rolling)
                            if churn > 0 else np.array([], dtype=int))
-                switches += len(leavers)
-                reshop = np.where(was_fiber, max(params["reeval_rate"],
-                                                 cfg["fiber"]["promo_end_reshop"]),
+                n_rolling, n_churned = int(rolling.sum()), len(leavers)
+                reshop = np.where(rolling, max(params["reeval_rate"],
+                                               cfg["fiber"]["promo_end_reshop"]),
                                   params["reeval_rate"])
                 reshop[leavers] = 0.0
+                switches += len(leavers)
             switches += step(hh, prices, speeds, avail, params, cfg, rng, reshop)
 
+        now_fiber = hh.provider == FIBER
         subs = np.bincount(hh.provider, minlength=len(OPTIONS)) * hh.scale
-        gross_adds = int(((hh.provider == FIBER) & ~was_fiber).sum()) * hh.scale
+        gross_adds = int((now_fiber & ~was_fiber).sum()) * hh.scale
         penetration = subs[FIBER] / (passed * hh.scale) if passed else 0.0
-        revenue = subs[FIBER] * prices[FIBER]
+        promo_subs = promo_adds = 0
+        if promo is not None:
+            had_before = promo.had.copy()
+            promo_subs = int(promo.update(was_fiber, now_fiber, month).sum()) * hh.scale
+            promo_adds = int((promo.had & ~had_before).sum()) * hh.scale
+        revenue = (promo_subs * promo.price if promo is not None else 0) \
+            + (subs[FIBER] - promo_subs) * list_price
         rows.append({
             "month": month,
             **{f"subs_{o}": int(s) for o, s in zip(OPTIONS, subs)},
             "households": hh.n * hh.scale,
             "fiber_passed": int(passed * hh.scale),
             "fiber_penetration": penetration,
-            "fiber_price": prices[FIBER], "cable_price": prices[1], "fwa_price": prices[2],
+            "fiber_price": list_price, "cable_price": market[1], "fwa_price": market[2],
+            "fiber_promo_subs": promo_subs,
+            "fiber_promo_adds": promo_adds,
+            "fiber_rolloffs": n_rolling * hh.scale,
+            "fiber_rolloff_churned": n_churned * hh.scale,
             "fiber_gross_adds": gross_adds,
             "fiber_revenue": revenue,
             "fiber_margin": revenue - econ["cost_to_serve_monthly"] * subs[FIBER]

@@ -6,22 +6,26 @@ An agent-based simulator of a fiber internet launch. About 468,000 real househol
 a new fiber provider, cable, 5G home internet and DSL, while competitors respond with price cuts.
 It is built on public FCC and Census data and calibrated to published industry benchmarks.
 
-[![FiberSim app: all 8 markets, a 12-month $45 launch promo vs the $65 baseline, paying back in month 25](docs/img/app_promo.png)](https://feven-fibersim.streamlit.app)
+[![FiberSim app: all 8 markets, a $45 launch promo vs the $65 baseline, paying back in month 29](docs/img/app_promo.png)](https://feven-fibersim.streamlit.app)
 
-*The app's opening view: a 12-month $45 launch promo against a $65 launch across 8 markets. The
-promo costs margin up front (installs plus discount), then overtakes the baseline in month 25.*
+*The app's opening view: a $45 launch promo (each customer's first 12 months) against a $65
+launch across 8 markets. The promo costs margin up front (installs plus discount), then
+overtakes the baseline in month 29.*
 
 > Public data only: built entirely from FCC Form 477 availability and Census ACS income data,
 > calibrated to published industry benchmarks.
 
 ## Why I built this
 
-I'm applying for a Fiber BI internship where the team builds an agent-based simulation of a fiber
-broadband market: households choosing between fiber, cable and fixed wireless, with competitors
-reacting. I wanted to show I can build a small but credible version of that end to end. That
-meant real public data prepared in SQL, a choice model, calibration and validation, and a tool a
-business user can actually explore. It also had to be honest about what the data can and can't
-support.
+I wanted to learn agent-based simulation properly, not from a tutorial but by building a real one
+end to end:
+- preparing messy public data in SQL
+- modeling how households choose
+- calibrating it to industry benchmarks
+- testing it on markets it hadn't seen
+
+Fiber broadband was a good fit because the data is public and the business questions are
+concrete.
 
 ## Key findings
 
@@ -29,10 +33,14 @@ Compared on **5-year (60-month) contribution margin** (revenue minus serving and
 across all 8 markets:
 
 1. **A launch promo beats a permanent price cut.**
-   - Pricing at $45 for 12 months, then $65, earns **28% more margin** ($97M vs $76M) and pays
-     back in **month 25**.
-   - It wins at every price sensitivity tested (**+15% to +44%**).
-   - It stops paying only if more than **27–30%** of promo customers leave when the promo ends.
+   - The offer: customers who join in the first year pay $45 for their first 12 months, then
+     $65.
+   - It earns **27% more margin** ($96.5M vs $76.2M) and pays back in **month 29**.
+   - It wins at every price sensitivity tested (**+12% to +45%**).
+   - It stops paying only if more than **28–31%** of promo customers leave when their promo ends.
+   - The size of the gain is likely overstated: year-1 penetration under the promo (24.5%) runs
+     above the 9–19% benchmark, because the model has no cap on installs.
+     The direction holds at every elasticity.
 2. **A permanent $10 price cut buys market share, not profit.**
    - Penetration rises **12 points** (45% vs 31% at 5 years), but margin only **breaks even by
      month 60**.
@@ -162,13 +170,16 @@ Full write-ups are in [`docs/data_notes.md`](docs/data_notes.md).
   - Price elasticity (−2.5), the value of extra speed ($3.47/month for 1 → 2 Gig), switching cost.
   - Word of mouth is weakly identified (it fits anywhere from 0.03 to 0.99).
 - **Promo roll-off churn is unknown.** The model reports the break-even rate instead of guessing.
+- **No cap on how fast customers can be connected**, and every home is passed from day 1. With a
+  deep promo, year-1 penetration runs to 24.5%, above the 9–19% benchmark, so the promo's gain
+  is an upper-end estimate.
 - **Costs ($20/month to serve, $500 per install) are assumptions.** Margin excludes the network
   build and anything after month 60. 2 Gig is assumed to cost the same as 1 Gig.
 - **Competitors follow fixed rules**, not strategic best responses.
 - **FCC Form 477 ends in December 2021,** so footprints are as of then, and 5G home internet reach
   after 2021 is an assumed ramp.
-- **Uncertainty bands show simulation noise**; parameter uncertainty is covered by the sensitivity
-  runs.
+- **The darker uncertainty band shows simulation noise.** Parameter uncertainty is covered by the
+  sensitivity runs, and in the app by an optional lighter LOW–HIGH calibration band.
 
 Every assumed number is in [`config/assumptions.yaml`](config/assumptions.yaml) with its source
 or the label ASSUMPTION.
@@ -183,7 +194,8 @@ streamlit run app/streamlit_app.py
 ```
 
 The app runs from the small files in `data/processed/`; no API key or raw data is needed. Add
-`?preset=a1` (or `b`, `c1`, `c2`, `baseline`) to the URL to open another scenario.
+`?preset=a1` (or `b`, `c1`, `c2`, `baseline`) to the URL to open another scenario, and
+`?range=1` to show the LOW–HIGH calibration range.
 
 **Rebuild everything from raw data:**
 1. Download the FCC Form 477 state zips for MN, IN and IA into `data/raw/fcc477/`.
@@ -197,6 +209,7 @@ python -m fibersim.data         # Census pulls + filter Form 477 to the 8 counti
 python -m fibersim.pipeline     # DuckDB/SQL build, exports runtime tables
 python -m fibersim.calibrate    # ~8 min: 5 calibrations in parallel
 python -m fibersim.scenarios    # ~10 min: scenario tables + churn break-even sweep
+python app/precompute.py         # ~5 min: cache the app's preset views for instant loading
 pytest
 ```
 
